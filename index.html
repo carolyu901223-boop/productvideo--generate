@@ -1,0 +1,1604 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 商品短影音快速生成器 | 一鍵打造高轉換帶貨影片</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Noto Sans TC 繁體中文字型 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'Inter', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #090d16;
+      color: #f8fafc;
+    }
+    /* 自訂捲軸樣式 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+    /* 預覽畫布背景棋盤格，凸顯透明與比例外框 */
+    .checkerboard-bg {
+      background-image: radial-gradient(#1e293b 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 18px rgba(99, 102, 241, 0.35); }
+      50% { box-shadow: 0 0 28px rgba(168, 85, 247, 0.55); }
+    }
+    .ai-glow {
+      animation: pulseGlow 3s infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-indigo-500 selection:text-white">
+  <!-- 頂部導覽列 -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
+            AI 商品短影音生成器
+            <span class="hidden sm:inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">Studio Pro</span>
+          </h1>
+          <p class="text-xs text-slate-400 hidden sm:block">上傳商品照片與特色文案，自動生成動態運鏡與配樂短片</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button id="btnLoadDemo" type="button" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5 active:scale-95">
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+          <span>一鍵載入範例商品</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 全域提示訊息條 (取代 alert) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
+
+  <!-- 主要工作區：左側設定面板 + 右側即時預覽與匯出 -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    
+    <!-- 左側：商品資料與影片風格設定 (5 欄) -->
+    <section class="lg:col-span-5 space-y-5">
+      
+      <!-- 步驟 1：上傳商品照片 -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xs font-extrabold">1</span>
+            上傳商品照片 <span class="text-xs font-normal text-slate-400">(最多 5 張)</span>
+          </h2>
+          <span id="imageCountBadge" class="text-xs font-medium text-slate-400">0 / 5 張</span>
+        </div>
+
+        <!-- 拖曳上傳區 -->
+        <div id="dropZone" class="border-2 border-dashed border-slate-700 hover:border-indigo-500 bg-slate-950/60 hover:bg-indigo-950/15 rounded-xl p-5 text-center cursor-pointer transition group">
+          <input id="fileInput" type="file" accept="image/*" multiple class="hidden" />
+          <div class="w-11 h-11 mx-auto mb-2.5 rounded-full bg-slate-800/90 group-hover:bg-indigo-500/20 flex items-center justify-center transition">
+            <svg class="w-6 h-6 text-slate-400 group-hover:text-indigo-400 transition" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <p class="text-sm font-medium text-slate-200">點擊選擇照片，或將圖片拖曳至此</p>
+          <p class="text-xs text-slate-500 mt-1">支援 JPG、PNG、WebP 高畫質商品圖</p>
+        </div>
+
+        <!-- 已上傳縮圖預覽與排序清單 -->
+        <div id="thumbnailGrid" class="grid grid-cols-5 gap-2.5 mt-3 empty:hidden"></div>
+      </div>
+
+      <!-- 步驟 2：商品名稱與特色介紹 -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xs font-extrabold">2</span>
+            商品資訊與賣點特色
+          </h2>
+          <button id="btnAiPolish" type="button" class="ai-glow px-3 py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white shadow-md transition flex items-center gap-1.5 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
+            <svg id="aiSparkleIcon" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+              <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+            </svg>
+            <span id="btnAiPolishText">AI 潤飾帶貨文案</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label for="productName" class="block text-xs font-medium text-slate-400 mb-1">商品名稱 / 主標題</label>
+            <input id="productName" type="text" maxlength="28" placeholder="例如：極簡無線主動降噪耳機" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700/90 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-sm text-white placeholder-slate-600 outline-none transition" />
+          </div>
+          <div>
+            <label for="promoTag" class="block text-xs font-medium text-slate-400 mb-1">優惠 / 價格標籤</label>
+            <input id="promoTag" type="text" maxlength="16" placeholder="限時 79 折" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700/90 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-sm text-white placeholder-slate-600 outline-none transition" />
+          </div>
+        </div>
+
+        <div>
+          <label for="productSubtitle" class="block text-xs font-medium text-slate-400 mb-1">一句話副標題 (開場吸引目光)</label>
+          <input id="productSubtitle" type="text" maxlength="32" placeholder="例如：沉浸純淨音場，隔絕城市喧囂" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700/90 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-sm text-white placeholder-slate-600 outline-none transition" />
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="productFeatures" class="block text-xs font-medium text-slate-400">商品核心特色 (每行一項，建議 3~4 項)</label>
+            <span class="text-[11px] text-slate-500">將依序顯示於影片字卡</span>
+          </div>
+          <textarea id="productFeatures" rows="4" placeholder="40小時超長續航電力&#10;-45dB 主動式深海降噪&#10;羽量級親膚記憶蛋白耳罩&#10;支援快充 10 分鐘暢聽 5 小時" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700/90 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-sm text-white placeholder-slate-600 outline-none transition resize-none leading-relaxed"></textarea>
+        </div>
+
+        <div>
+          <label for="ctaText" class="block text-xs font-medium text-slate-400 mb-1">片尾行動呼籲 (CTA 按鈕文字)</label>
+          <input id="ctaText" type="text" maxlength="18" value="立即點擊選購 →" class="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700/90 focus:border-indigo-500 text-sm text-white outline-none transition" />
+        </div>
+      </div>
+
+      <!-- 步驟 3：影片比例、視覺風格與動態配樂 -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+        <h2 class="text-sm font-bold text-white flex items-center gap-2">
+          <span class="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xs font-extrabold">3</span>
+          影片版型、視覺主題與配樂
+        </h2>
+
+        <!-- 影片比例選擇 -->
+        <div>
+          <label class="block text-xs font-medium text-slate-400 mb-2">輸出尺寸比例</label>
+          <div class="grid grid-cols-3 gap-2" id="aspectRatioGroup">
+            <button type="button" data-ratio="9:16" class="ratio-btn active py-2.5 px-3 rounded-xl border text-left transition flex flex-col items-center justify-center gap-1 bg-indigo-600/20 border-indigo-500 text-white">
+              <span class="text-xs font-bold">9:16 直式</span>
+              <span class="text-[10px] text-indigo-300">Reels / TikTok</span>
+            </button>
+            <button type="button" data-ratio="1:1" class="ratio-btn py-2.5 px-3 rounded-xl border border-slate-700/80 bg-slate-950/60 hover:bg-slate-800 text-slate-300 transition flex flex-col items-center justify-center gap-1">
+              <span class="text-xs font-bold">1:1 方形</span>
+              <span class="text-[10px] text-slate-400">IG / FB 貼文</span>
+            </button>
+            <button type="button" data-ratio="16:9" class="ratio-btn py-2.5 px-3 rounded-xl border border-slate-700/80 bg-slate-950/60 hover:bg-slate-800 text-slate-300 transition flex flex-col items-center justify-center gap-1">
+              <span class="text-xs font-bold">16:9 橫式</span>
+              <span class="text-[10px] text-slate-400">YouTube / 官網</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 視覺主題模板 -->
+        <div>
+          <label class="block text-xs font-medium text-slate-400 mb-2">視覺風格模板</label>
+          <div class="grid grid-cols-2 gap-2" id="themeGroup">
+            <button type="button" data-theme="luxury" class="theme-btn active p-2.5 rounded-xl border border-amber-500/70 bg-amber-500/10 text-left flex items-center gap-2.5 transition">
+              <span class="w-6 h-6 rounded-full bg-gradient-to-br from-neutral-900 to-amber-500 border border-amber-300/40 shrink-0"></span>
+              <div>
+                <div class="text-xs font-bold text-white">質感奢華</div>
+                <div class="text-[10px] text-slate-400">黑金典雅・精品推薦</div>
+              </div>
+            </button>
+            <button type="button" data-theme="minimal" class="theme-btn p-2.5 rounded-xl border border-slate-700/80 bg-slate-950/60 hover:bg-slate-800 text-left flex items-center gap-2.5 transition">
+              <span class="w-6 h-6 rounded-full bg-gradient-to-br from-stone-100 to-stone-400 border border-white/40 shrink-0"></span>
+              <div>
+                <div class="text-xs font-bold text-slate-200">清新極簡</div>
+                <div class="text-[10px] text-slate-400">暖白留白・日系生活</div>
+              </div>
+            </button>
+            <button type="button" data-theme="vibrant" class="theme-btn p-2.5 rounded-xl border border-slate-700/80 bg-slate-950/60 hover:bg-slate-800 text-left flex items-center gap-2.5 transition">
+              <span class="w-6 h-6 rounded-full bg-gradient-to-br from-rose-500 to-orange-400 border border-white/40 shrink-0"></span>
+              <div>
+                <div class="text-xs font-bold text-slate-200">活力電商</div>
+                <div class="text-[10px] text-slate-400">暖橘亮眼・促銷爆款</div>
+              </div>
+            </button>
+            <button type="button" data-theme="tech" class="theme-btn p-2.5 rounded-xl border border-slate-700/80 bg-slate-950/60 hover:bg-slate-800 text-left flex items-center gap-2.5 transition">
+              <span class="w-6 h-6 rounded-full bg-gradient-to-br from-cyan-500 to-indigo-600 border border-white/40 shrink-0"></span>
+              <div>
+                <div class="text-xs font-bold text-slate-200">科技未來</div>
+                <div class="text-[10px] text-slate-400">霓虹光影・3C 數碼</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- 運鏡動態與背景音樂 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div>
+            <label for="motionSelect" class="block text-xs font-medium text-slate-400 mb-1.5">鏡頭動態效果</label>
+            <select id="motionSelect" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs sm:text-sm text-white outline-none focus:border-indigo-500">
+              <option value="kenburns">電影感緩慢推拉 (Ken Burns)</option>
+              <option value="slide">流暢橫向滑動轉場</option>
+              <option value="pulse">節奏律動縮放 (動感帶貨)</option>
+            </select>
+          </div>
+          <div>
+            <label for="musicSelect" class="block text-xs font-medium text-slate-400 mb-1.5">內建合成背景配樂</label>
+            <select id="musicSelect" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs sm:text-sm text-white outline-none focus:border-indigo-500">
+              <option value="upbeat">輕快時尚節拍 (推薦)</option>
+              <option value="ambient">質感氛圍鋼琴</option>
+              <option value="tech">科技電子脈動</option>
+              <option value="none">靜音 (無背景音樂)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右側：即時影片預覽與下載匯出區 (7 欄) -->
+    <section class="lg:col-span-7 lg:sticky lg:top-22 space-y-4">
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-2xl flex flex-col">
+        
+        <!-- 預覽區頂部資訊列 -->
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <h2 class="text-sm font-bold text-white">即時影片預覽畫布</h2>
+            <span id="sceneIndicator" class="text-xs px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">準備就緒</span>
+          </div>
+          <div class="text-xs text-slate-400 flex items-center gap-3">
+            <span id="resolutionLabel">1080 × 1920 (9:16)</span>
+            <span>•</span>
+            <span id="durationLabel">總長 10.0 秒</span>
+          </div>
+        </div>
+
+        <!-- 畫布容器 -->
+        <div id="canvasWrapper" class="relative w-full h-[440px] sm:h-[520px] checkerboard-bg rounded-2xl border border-slate-800/90 flex items-center justify-center overflow-hidden p-4">
+          <canvas id="videoCanvas" class="rounded-xl shadow-2xl max-w-full max-h-full object-contain transition-all duration-300"></canvas>
+
+          <!-- 匯出錄製中遮罩進度條 -->
+          <div id="exportOverlay" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-20">
+            <div class="w-14 h-14 rounded-2xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center mb-4">
+              <svg class="w-7 h-7 text-indigo-400 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+            </div>
+            <h3 class="text-base font-bold text-white mb-1">正在即時渲染並封裝您的商品影片...</h3>
+            <p class="text-xs text-slate-400 mb-4 max-w-xs">為確保畫質與音訊同步，系統正以 30 FPS 逐幀錄製，請稍候片刻</p>
+            <div class="w-full max-w-xs bg-slate-800 rounded-full h-2.5 overflow-hidden mb-2">
+              <div id="exportProgressBar" class="bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 h-full w-0 transition-all duration-150"></div>
+            </div>
+            <span id="exportProgressText" class="text-xs font-bold text-indigo-300">0%</span>
+          </div>
+        </div>
+
+        <!-- 播放控制列與時間軸 -->
+        <div class="mt-4 space-y-3">
+          <!-- 時間軸滑桿 -->
+          <div class="flex items-center gap-3">
+            <span id="currentTimeText" class="text-xs font-mono text-slate-400 w-10 text-right">0.0s</span>
+            <input id="timelineSlider" type="range" min="0" max="1000" value="0" class="flex-1 h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-500" />
+            <span id="totalTimeText" class="text-xs font-mono text-slate-400 w-10">10.0s</span>
+          </div>
+
+          <!-- 按鈕列：播放/暫停、重播、下載匯出影片 -->
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div class="flex items-center gap-2">
+              <button id="btnPlayPause" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold border border-slate-700 transition flex items-center gap-2 active:scale-95">
+                <svg id="iconPlay" class="w-4 h-4 text-emerald-400" fill="currentColor" viewBox="0 0 20 20">
+                  <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+                </svg>
+                <svg id="iconPause" class="w-4 h-4 text-amber-400 hidden" fill="currentColor" viewBox="0 0 20 20">
+                  <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" />
+                </svg>
+                <span id="playPauseLabel">播放預覽</span>
+              </button>
+
+              <button id="btnReplay" type="button" title="從頭重播" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition active:scale-95">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+              </button>
+            </div>
+
+            <!-- 匯出下載按鈕 -->
+            <button id="btnExportVideo" type="button" class="flex-1 sm:flex-initial px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white text-sm font-bold shadow-lg shadow-indigo-500/25 transition flex items-center justify-center gap-2 active:scale-95">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              <span>生成並下載商品影片</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 使用小撇步提示卡 -->
+      <div class="bg-slate-900/50 border border-slate-800/70 rounded-xl p-3.5 flex items-start gap-3 text-xs text-slate-400">
+        <svg class="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <p>
+          <strong class="text-slate-200">創作提示：</strong>上傳 2～4 張不同角度的商品圖（如正面特寫、使用情境、細節工藝），並點擊「AI 潤飾帶貨文案」，即可自動生成節奏明快的短影音。匯出的影片可直接上傳至 IG Reels、TikTok、YouTube Shorts 或蝦皮賣場。
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /**
+     * ============================================================================
+     * 應用程式狀態與核心設定
+     * ============================================================================
+     */
+    const state = {
+      images: [], // { id, imgElement, src, name }
+      productName: '',
+      promoTag: '',
+      productSubtitle: '',
+      features: [],
+      ctaText: '立即點擊選購 →',
+      aspectRatio: '9:16', // '9:16' | '1:1' | '16:9'
+      theme: 'luxury',     // 'luxury' | 'minimal' | 'vibrant' | 'tech'
+      motion: 'kenburns',  // 'kenburns' | 'slide' | 'pulse'
+      music: 'upbeat',     // 'upbeat' | 'ambient' | 'tech' | 'none'
+      isPlaying: false,
+      isExporting: false,
+      currentTime: 0,      // 秒
+      totalDuration: 10,   // 秒 (會依據特色數量動態微調)
+      lastFrameTimestamp: 0,
+    };
+
+    // 視覺主題色彩與字體配置
+    const THEMES = {
+      luxury: {
+        name: '質感奢華',
+        bgGradient: ['#09090b', '#1c1917', '#09090b'],
+        overlayGradient: ['rgba(9,9,11,0.15)', 'rgba(9,9,11,0.88)'],
+        accent: '#f59e0b',
+        accentSecondary: '#fde68a',
+        textPrimary: '#ffffff',
+        textSecondary: '#d6d3d1',
+        cardBg: 'rgba(24, 24, 27, 0.78)',
+        cardBorder: 'rgba(245, 158, 11, 0.45)',
+        badgeBg: '#f59e0b',
+        badgeText: '#09090b',
+      },
+      minimal: {
+        name: '清新極簡',
+        bgGradient: ['#f5f5f4', '#e7e5e4', '#fafaf9'],
+        overlayGradient: ['rgba(250,250,249,0.08)', 'rgba(28,25,23,0.82)'],
+        accent: '#10b981',
+        accentSecondary: '#a7f3d0',
+        textPrimary: '#ffffff',
+        textSecondary: '#f5f5f4',
+        cardBg: 'rgba(28, 25, 23, 0.72)',
+        cardBorder: 'rgba(255, 255, 255, 0.35)',
+        badgeBg: '#ffffff',
+        badgeText: '#1c1917',
+      },
+      vibrant: {
+        name: '活力電商',
+        bgGradient: ['#4c0519', '#881337', '#7c2d12'],
+        overlayGradient: ['rgba(76,5,25,0.12)', 'rgba(30,10,18,0.88)'],
+        accent: '#fb7185',
+        accentSecondary: '#fed7aa',
+        textPrimary: '#ffffff',
+        textSecondary: '#ffe4e6',
+        cardBg: 'rgba(45, 12, 24, 0.80)',
+        cardBorder: 'rgba(251, 113, 133, 0.55)',
+        badgeBg: '#f43f5e',
+        badgeText: '#ffffff',
+      },
+      tech: {
+        name: '科技未來',
+        bgGradient: ['#020617', '#0f172a', '#1e1b4b'],
+        overlayGradient: ['rgba(2,6,23,0.15)', 'rgba(2,6,23,0.90)'],
+        accent: '#38bdf8',
+        accentSecondary: '#818cf8',
+        textPrimary: '#ffffff',
+        textSecondary: '#cbd5e1',
+        cardBg: 'rgba(15, 23, 42, 0.82)',
+        cardBorder: 'rgba(56, 189, 248, 0.5)',
+        badgeBg: '#0ea5e9',
+        badgeText: '#ffffff',
+      },
+    };
+
+    // 畫布解析度設定
+    const RESOLUTIONS = {
+      '9:16': { width: 720, height: 1280, label: '720 × 1280 (9:16)' },
+      '1:1':  { width: 900, height: 900,  label: '900 × 900 (1:1)' },
+      '16:9': { width: 1280, height: 720, label: '1280 × 720 (16:9)' },
+    };
+
+    /**
+     * ============================================================================
+     * DOM 元素參照
+     * ============================================================================
+     */
+    const canvas = document.getElementById('videoCanvas');
+    const ctx = canvas.getContext('2d');
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const thumbnailGrid = document.getElementById('thumbnailGrid');
+    const imageCountBadge = document.getElementById('imageCountBadge');
+
+    const productNameInput = document.getElementById('productName');
+    const promoTagInput = document.getElementById('promoTag');
+    const productSubtitleInput = document.getElementById('productSubtitle');
+    const productFeaturesInput = document.getElementById('productFeatures');
+    const ctaTextInput = document.getElementById('ctaText');
+
+    const motionSelect = document.getElementById('motionSelect');
+    const musicSelect = document.getElementById('musicSelect');
+
+    const btnPlayPause = document.getElementById('btnPlayPause');
+    const iconPlay = document.getElementById('iconPlay');
+    const iconPause = document.getElementById('iconPause');
+    const playPauseLabel = document.getElementById('playPauseLabel');
+    const btnReplay = document.getElementById('btnReplay');
+    const timelineSlider = document.getElementById('timelineSlider');
+    const currentTimeText = document.getElementById('currentTimeText');
+    const totalTimeText = document.getElementById('totalTimeText');
+    const durationLabel = document.getElementById('durationLabel');
+    const resolutionLabel = document.getElementById('resolutionLabel');
+    const sceneIndicator = document.getElementById('sceneIndicator');
+
+    const btnExportVideo = document.getElementById('btnExportVideo');
+    const exportOverlay = document.getElementById('exportOverlay');
+    const exportProgressBar = document.getElementById('exportProgressBar');
+    const exportProgressText = document.getElementById('exportProgressText');
+    const btnLoadDemo = document.getElementById('btnLoadDemo');
+    const btnAiPolish = document.getElementById('btnAiPolish');
+    const btnAiPolishText = document.getElementById('btnAiPolishText');
+
+    /**
+     * ============================================================================
+     * 提示訊息工具 (Toast Notification)
+     * ============================================================================
+     */
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-800/95 border-slate-700 text-slate-100',
+        success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+        warning: 'bg-amber-950/95 border-amber-500/50 text-amber-200',
+        error: 'bg-rose-950/95 border-rose-500/50 text-rose-200',
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl backdrop-blur-md text-xs sm:text-sm font-medium flex items-center gap-2.5 transform transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span class="flex-1">${message}</span>`;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3400);
+    }
+
+    /**
+     * ============================================================================
+     * Web Audio API 合成背景音樂引擎 (免外部音檔，支援即時預覽與影片匯出混音)
+     * ============================================================================
+     */
+    class SynthMusicEngine {
+      constructor() {
+        this.ctx = null;
+        this.isPlaying = false;
+        this.intervalId = null;
+        this.masterGain = null;
+        this.streamDestination = null;
+        this.step = 0;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = 0.22;
+          this.masterGain.connect(this.ctx.destination);
+
+          this.streamDestination = this.ctx.createMediaStreamDestination();
+          this.masterGain.connect(this.streamDestination);
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      start(style) {
+        this.stop();
+        if (style === 'none') return;
+        this.init();
+        this.isPlaying = true;
+        this.step = 0;
+
+        // 依據音樂風格設定速度與音階
+        const tempoMs = style === 'upbeat' ? 260 : style === 'tech' ? 220 : 480;
+        const scales = {
+          upbeat: [261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 392.00], // C大調輕快琶音
+          ambient: [220.00, 261.63, 329.63, 392.00, 329.63, 261.63, 196.00, 246.94], // Am 溫暖鋼琴感
+          tech: [130.81, 130.81, 196.00, 261.63, 155.56, 155.56, 233.08, 311.13],    // 低音電子脈動
+        };
+        const notes = scales[style] || scales.upbeat;
+
+        const playStep = () => {
+          if (!this.isPlaying || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const freq = notes[this.step % notes.length];
+
+          // 主旋律音符
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = style === 'tech' ? 'sawtooth' : style === 'ambient' ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.exponentialRampToValueAtTime(style === 'tech' ? 0.16 : 0.25, now + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + (tempoMs / 1000) * 1.4);
+
+          // 柔和低通濾波器
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(style === 'tech' ? 1400 : 2200, now);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.masterGain);
+
+          osc.start(now);
+          osc.stop(now + (tempoMs / 1000) * 1.5);
+
+          // 每 4 拍加入輕柔節拍鼓點 (upbeat / tech)
+          if (style !== 'ambient' && this.step % 2 === 0) {
+            const kickOsc = this.ctx.createOscillator();
+            const kickGain = this.ctx.createGain();
+            kickOsc.type = 'sine';
+            kickOsc.frequency.setValueAtTime(120, now);
+            kickOsc.frequency.exponentialRampToValueAtTime(38, now + 0.12);
+
+            kickGain.gain.setValueAtTime(0.28, now);
+            kickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+            kickOsc.connect(kickGain);
+            kickGain.connect(this.masterGain);
+            kickOsc.start(now);
+            kickOsc.stop(now + 0.15);
+          }
+
+          this.step++;
+        };
+
+        playStep();
+        this.intervalId = setInterval(playStep, tempoMs);
+      }
+
+      stop() {
+        this.isPlaying = false;
+        if (this.intervalId) {
+          clearInterval(this.intervalId);
+          this.intervalId = null;
+        }
+      }
+
+      getAudioStream() {
+        this.init();
+        return this.streamDestination ? this.streamDestination.stream : null;
+      }
+    }
+
+    const musicEngine = new SynthMusicEngine();
+
+    /**
+     * ============================================================================
+     * 範例商品資料自動產生器 (SVG 繪製高質感商品展示圖，立即可測試)
+     * ============================================================================
+     */
+    function createDemoProductSVG(variant) {
+      const configs = [
+        {
+          bg1: '#1e1b4b', bg2: '#0f172a', accent: '#f59e0b',
+          title: 'ANC PRO STUDIO', subtitle: '旗艦主動降噪・無線耳罩耳機',
+          shape: `
+            <circle cx="400" cy="420" r="210" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="8 8" opacity="0.45"/>
+            <path d="M250 430 C250 260, 550 260, 550 430" fill="none" stroke="#e2e8f0" stroke-width="26" stroke-linecap="round"/>
+            <path d="M265 420 C265 280, 535 280, 535 420" fill="none" stroke="#f59e0b" stroke-width="6" stroke-linecap="round"/>
+            <rect x="215" y="385" width="58" height="125" rx="28" fill="#1e293b" stroke="#f59e0b" stroke-width="4"/>
+            <rect x="527" y="385" width="58" height="125" rx="28" fill="#1e293b" stroke="#f59e0b" stroke-width="4"/>
+            <rect x="268" y="395" width="22" height="105" rx="11" fill="#475569"/>
+            <rect x="510" y="395" width="22" height="105" rx="11" fill="#475569"/>
+          `
+        },
+        {
+          bg1: '#18181b', bg2: '#27272a', accent: '#38bdf8',
+          title: '40H BATTERY', subtitle: '超長續航・快充 10 分鐘聽 5 小時',
+          shape: `
+            <circle cx="400" cy="430" r="170" fill="rgba(56,189,248,0.08)" stroke="#38bdf8" stroke-width="3"/>
+            <rect x="330" y="330" width="140" height="200" rx="24" fill="#0f172a" stroke="#38bdf8" stroke-width="4"/>
+            <rect x="372" y="312" width="56" height="18" rx="6" fill="#38bdf8"/>
+            <path d="M412 375 L375 435 L405 435 L388 490 L430 425 L398 425 Z" fill="#facc15"/>
+          `
+        },
+        {
+          bg1: '#090d16', bg2: '#1e293b', accent: '#a855f7',
+          title: 'HI-RES AUDIO', subtitle: '40mm 鍍鈦動圈單體・劇院級聲場',
+          shape: `
+            <circle cx="400" cy="430" r="190" fill="none" stroke="#a855f7" stroke-width="2" opacity="0.35"/>
+            <circle cx="400" cy="430" r="145" fill="none" stroke="#38bdf8" stroke-width="3" opacity="0.6"/>
+            <circle cx="400" cy="430" r="100" fill="#1e1b4b" stroke="#f59e0b" stroke-width="5"/>
+            <circle cx="400" cy="430" r="42" fill="#f59e0b" opacity="0.9"/>
+          `
+        }
+      ];
+      const cfg = configs[variant % configs.length];
+      const svg = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="800" height="900" viewBox="0 0 800 900">
+          <defs>
+            <radialGradient id="g${variant}" cx="50%" cy="45%" r="65%">
+              <stop offset="0%" stop-color="${cfg.bg1}"/>
+              <stop offset="100%" stop-color="${cfg.bg2}"/>
+            </radialGradient>
+          </defs>
+          <rect width="800" height="900" fill="url(#g${variant})"/>
+          ${cfg.shape}
+          <text x="400" y="675" font-family="sans-serif" font-size="34" font-weight="900" fill="${cfg.accent}" text-anchor="middle" letter-spacing="4">${cfg.title}</text>
+          <text x="400" y="720" font-family="sans-serif" font-size="22" font-weight="500" fill="#cbd5e1" text-anchor="middle">${cfg.subtitle}</text>
+        </svg>
+      `;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    function loadDemoProduct(silent = false) {
+      productNameInput.value = '極簡無線主動降噪耳機';
+      promoTagInput.value = '首發限時 79 折';
+      productSubtitleInput.value = '一鍵隔絕喧囂，沉浸純淨劇院級音場';
+      productFeaturesInput.value = [
+        '-45dB 深度主動式混合降噪',
+        '40 小時超長續航，告別電量焦慮',
+        '195g 羽量級親膚蛋白皮耳罩',
+        '雙設備無縫切換，通話清晰降噪'
+      ].join('\n');
+      ctaTextInput.value = '立即搶購享免運 →';
+
+      // 載入 3 張範例圖片
+      state.images = [];
+      const demoUrls = [
+        { src: createDemoProductSVG(0), name: '主視覺特寫.svg' },
+        { src: createDemoProductSVG(1), name: '超長續航.svg' },
+        { src: createDemoProductSVG(2), name: '聲學單體.svg' },
+      ];
+
+      let loadedCount = 0;
+      demoUrls.forEach((item, idx) => {
+        const img = new Image();
+        img.onload = () => {
+          state.images[idx] = {
+            id: 'demo_' + idx + '_' + Date.now(),
+            imgElement: img,
+            src: item.src,
+            name: item.name,
+          };
+          loadedCount++;
+          if (loadedCount === demoUrls.length) {
+            renderThumbnails();
+            syncFormToState();
+            state.currentTime = 0;
+            renderFrame(0);
+            if (!silent) {
+              showToast('已載入範例商品！您可以直接點擊「播放預覽」或「下載影片」', 'success');
+            }
+          }
+        };
+        img.src = item.src;
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 圖片上傳、縮圖預覽與排序管理
+     * ============================================================================
+     */
+    function handleFiles(fileList) {
+      const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+      if (files.length === 0) {
+        showToast('請選擇有效的圖片檔案 (JPG、PNG、WebP)', 'warning');
+        return;
+      }
+
+      const remainingSlots = 5 - state.images.length;
+      if (remainingSlots <= 0) {
+        showToast('最多只能上傳 5 張商品照片，請先刪除舊照片', 'warning');
+        return;
+      }
+
+      const filesToProcess = files.slice(0, remainingSlots);
+      filesToProcess.forEach((file) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            state.images.push({
+              id: 'img_' + Math.random().toString(36).slice(2, 9),
+              imgElement: img,
+              src: e.target.result,
+              name: file.name,
+            });
+            renderThumbnails();
+            syncFormToState();
+            renderFrame(state.currentTime);
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      if (files.length > remainingSlots) {
+        showToast(`已達 5 張上限，僅載入前 ${remainingSlots} 張照片`, 'info');
+      } else {
+        showToast(`成功載入 ${filesToProcess.length} 張商品照片`, 'success');
+      }
+    }
+
+    function renderThumbnails() {
+      imageCountBadge.textContent = `${state.images.length} / 5 張`;
+      thumbnailGrid.innerHTML = '';
+
+      state.images.forEach((item, index) => {
+        const card = document.createElement('div');
+        card.className = 'relative group aspect-square rounded-xl overflow-hidden border border-slate-700 bg-slate-950 shadow-md';
+        card.innerHTML = `
+          <img src="${item.src}" alt="${item.name}" class="w-full h-full object-cover" />
+          <span class="absolute top-1 left-1 w-4 h-4 rounded-md bg-slate-950/80 text-[10px] font-bold text-white flex items-center justify-center border border-slate-700">${index + 1}</span>
+          <div class="absolute inset-0 bg-slate-950/70 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-1">
+            ${index > 0 ? `<button type="button" data-action="left" data-idx="${index}" title="往前移" class="p-1 rounded bg-slate-800 hover:bg-indigo-600 text-white text-xs">◀</button>` : ''}
+            <button type="button" data-action="remove" data-idx="${index}" title="移除照片" class="p-1 rounded bg-rose-600 hover:bg-rose-500 text-white text-xs">✕</button>
+            ${index < state.images.length - 1 ? `<button type="button" data-action="right" data-idx="${index}" title="往後移" class="p-1 rounded bg-slate-800 hover:bg-indigo-600 text-white text-xs">▶</button>` : ''}
+          </div>
+        `;
+        thumbnailGrid.appendChild(card);
+      });
+    }
+
+    thumbnailGrid.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const idx = parseInt(btn.dataset.idx, 10);
+
+      if (action === 'remove') {
+        state.images.splice(idx, 1);
+      } else if (action === 'left' && idx > 0) {
+        [state.images[idx - 1], state.images[idx]] = [state.images[idx], state.images[idx - 1]];
+      } else if (action === 'right' && idx < state.images.length - 1) {
+        [state.images[idx + 1], state.images[idx]] = [state.images[idx], state.images[idx + 1]];
+      }
+      renderThumbnails();
+      syncFormToState();
+      renderFrame(state.currentTime);
+    });
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files.length) {
+        handleFiles(e.target.files);
+        fileInput.value = '';
+      }
+    });
+
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('border-indigo-500', 'bg-indigo-950/25');
+    });
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('border-indigo-500', 'bg-indigo-950/25');
+    });
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('border-indigo-500', 'bg-indigo-950/25');
+      if (e.dataTransfer.files.length) {
+        handleFiles(e.dataTransfer.files);
+      }
+    });
+
+    /**
+     * ============================================================================
+     * Gemini API AI 帶貨文案潤飾功能
+     * ============================================================================
+     */
+    async function polishCopyWithAI() {
+      const rawName = productNameInput.value.trim();
+      const rawSub = productSubtitleInput.value.trim();
+      const rawFeatures = productFeaturesInput.value.trim();
+
+      if (!rawName && !rawFeatures) {
+        showToast('請先輸入商品名稱或幾句簡單特色，再讓 AI 為您潤飾！', 'warning');
+        return;
+      }
+
+      btnAiPolish.disabled = true;
+      btnAiPolishText.textContent = 'AI 撰寫吸睛文案中...';
+
+      const systemPrompt = `你是一位頂尖的台灣短影音電商帶貨文案專家（精通 IG Reels、TikTok 與蝦皮短影音）。
+請根據使用者提供的商品名稱與草稿特色，將其改寫為極具吸引力、節奏明快、適合放在短影音字卡上的繁體中文文案。
+規則：
+1. productName：精煉吸睛的商品主標題（12字以內）。
+2. promoTag：簡短有力的促銷或亮點標籤（8字以內，例如「熱銷破萬件」「限時優惠中」）。
+3. productSubtitle：一句話痛點切入或核心價值副標題（18字以內）。
+4. features：陣列，包含 3 到 4 個短影音賣點字卡句子，每句 14 字以內，具體有力、有畫面感。
+5. ctaText：片尾行動呼籲（10字以內，例如「立即點擊搶購 →」）。
+6. recommendedTheme：從 "luxury", "minimal", "vibrant", "tech" 中挑選最適合此商品的視覺風格。`;
+
+      const userQuery = `商品名稱：${rawName || '未命名商品'}
+目前副標題：${rawSub || '無'}
+商品特色草稿：
+${rawFeatures || '高品質、實用、高CP值'}`;
+
+      const payload = {
+        contents: [{ parts: [{ text: userQuery }] }],
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              productName: { type: 'STRING' },
+              promoTag: { type: 'STRING' },
+              productSubtitle: { type: 'STRING' },
+              features: {
+                type: 'ARRAY',
+                items: { type: 'STRING' },
+              },
+              ctaText: { type: 'STRING' },
+              recommendedTheme: {
+                type: 'STRING',
+                enum: ['luxury', 'minimal', 'vibrant', 'tech'],
+              },
+            },
+            required: ['productName', 'promoTag', 'productSubtitle', 'features', 'ctaText', 'recommendedTheme'],
+          },
+        },
+      };
+
+      const apiKey = '';
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      // 指數退避重試機制
+      const maxRetries = 3;
+      let delay = 1000;
+
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          const result = await response.json();
+          const jsonText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!jsonText) throw new Error('Empty AI response');
+
+          const data = JSON.parse(jsonText);
+
+          // 套用 AI 生成的文案
+          productNameInput.value = data.productName || rawName;
+          promoTagInput.value = data.promoTag || promoTagInput.value;
+          productSubtitleInput.value = data.productSubtitle || rawSub;
+          if (Array.isArray(data.features) && data.features.length > 0) {
+            productFeaturesInput.value = data.features.slice(0, 4).join('\n');
+          }
+          ctaTextInput.value = data.ctaText || ctaTextInput.value;
+
+          // 自動切換推薦風格
+          if (data.recommendedTheme && THEMES[data.recommendedTheme]) {
+            selectTheme(data.recommendedTheme);
+          }
+
+          syncFormToState();
+          state.currentTime = 0;
+          renderFrame(0);
+          showToast('✨ AI 已完成帶貨文案升級，並為您匹配最佳視覺風格！', 'success');
+          break;
+        } catch (err) {
+          if (attempt === maxRetries) {
+            // 若處於離線或無網路環境，提供智慧本地端潤飾降級方案
+            fallbackLocalPolish();
+          } else {
+            await new Promise((r) => setTimeout(r, delay));
+            delay *= 2;
+          }
+        }
+      }
+
+      btnAiPolish.disabled = false;
+      btnAiPolishText.textContent = 'AI 潤飾帶貨文案';
+    }
+
+    function fallbackLocalPolish() {
+      const name = productNameInput.value.trim() || '精選質感好物';
+      if (!promoTagInput.value.trim()) promoTagInput.value = '人氣熱銷推薦';
+      if (!productSubtitleInput.value.trim()) {
+        productSubtitleInput.value = `專為講究生活品質的你打造`;
+      }
+      const lines = productFeaturesInput.value
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length === 0) {
+        productFeaturesInput.value = '嚴選頂級材質，細節匠心工藝\n輕巧便攜設計，隨時隨地享受\n高顏值極簡美學，送禮自用首選';
+      } else {
+        productFeaturesInput.value = lines
+          .map((l) => (l.startsWith('✦') ? l : `✦ ${l}`))
+          .join('\n');
+      }
+      syncFormToState();
+      renderFrame(state.currentTime);
+      showToast('已為您優化字卡排版與吸睛標語！', 'success');
+    }
+
+    btnAiPolish.addEventListener('click', polishCopyWithAI);
+
+    /**
+     * ============================================================================
+     * 表單狀態同步與按鈕切換
+     * ============================================================================
+     */
+    function syncFormToState() {
+      state.productName = productNameInput.value.trim() || '您的專屬質感商品';
+      state.promoTag = promoTagInput.value.trim();
+      state.productSubtitle = productSubtitleInput.value.trim() || '高品質生活美學・立即體驗';
+      state.features = productFeaturesInput.value
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0)
+        .slice(0, 5);
+      state.ctaText = ctaTextInput.value.trim() || '立即選購 →';
+      state.motion = motionSelect.value;
+      state.music = musicSelect.value;
+
+      // 動態計算影片總時長：開場 2.5s + 每個特色 2.0s + 片尾 CTA 2.5s
+      const featureCount = Math.max(1, state.features.length);
+      state.totalDuration = Number((2.5 + featureCount * 2.0 + 2.5).toFixed(1));
+
+      totalTimeText.textContent = `${state.totalDuration.toFixed(1)}s`;
+      durationLabel.textContent = `總長 ${state.totalDuration.toFixed(1)} 秒`;
+
+      const res = RESOLUTIONS[state.aspectRatio];
+      canvas.width = res.width;
+      canvas.height = res.height;
+      resolutionLabel.textContent = res.label;
+    }
+
+    function selectAspectRatio(ratio) {
+      state.aspectRatio = ratio;
+      document.querySelectorAll('.ratio-btn').forEach((btn) => {
+        const isTarget = btn.dataset.ratio === ratio;
+        btn.className = isTarget
+          ? 'ratio-btn active py-2.5 px-3 rounded-xl border text-left transition flex flex-col items-center justify-center gap-1 bg-indigo-600/20 border-indigo-500 text-white'
+          : 'ratio-btn py-2.5 px-3 rounded-xl border border-slate-700/80 bg-slate-950/60 hover:bg-slate-800 text-slate-300 transition flex flex-col items-center justify-center gap-1';
+      });
+      syncFormToState();
+      renderFrame(state.currentTime);
+    }
+
+    function selectTheme(themeKey) {
+      state.theme = themeKey;
+      document.querySelectorAll('.theme-btn').forEach((btn) => {
+        const isTarget = btn.dataset.theme === themeKey;
+        if (isTarget) {
+          btn.classList.add('border-indigo-500', 'bg-indigo-500/15');
+          btn.classList.remove('border-slate-700/80', 'bg-slate-950/60');
+        } else {
+          btn.classList.remove('border-indigo-500', 'bg-indigo-500/15');
+          btn.classList.add('border-slate-700/80', 'bg-slate-950/60');
+        }
+      });
+      renderFrame(state.currentTime);
+    }
+
+    document.querySelectorAll('.ratio-btn').forEach((btn) => {
+      btn.addEventListener('click', () => selectAspectRatio(btn.dataset.ratio));
+    });
+
+    document.querySelectorAll('.theme-btn').forEach((btn) => {
+      btn.addEventListener('click', () => selectTheme(btn.dataset.theme));
+    });
+
+    [productNameInput, promoTagInput, productSubtitleInput, productFeaturesInput, ctaTextInput, motionSelect].forEach((el) => {
+      el.addEventListener('input', () => {
+        syncFormToState();
+        if (!state.isPlaying) {
+          renderFrame(state.currentTime);
+        }
+      });
+    });
+
+    musicSelect.addEventListener('change', () => {
+      state.music = musicSelect.value;
+      if (state.isPlaying) {
+        musicEngine.start(state.music);
+      }
+    });
+
+    /**
+     * ============================================================================
+     * HTML5 Canvas 動態影片渲染引擎
+     * ============================================================================
+     */
+    function easeOutCubic(t) {
+      return 1 - Math.pow(1 - t, 3);
+    }
+
+    function easeInOutSine(t) {
+      return -(Math.cos(Math.PI * t) - 1) / 2;
+    }
+
+    // 繪製圓角矩形輔助函式
+    function drawRoundRect(ctx, x, y, width, height, radius) {
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + width - radius, y);
+      ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+      ctx.lineTo(x + width, y + height - radius);
+      ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+      ctx.lineTo(x + radius, y + height);
+      ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+    }
+
+    // 自動換行文字繪製輔助函式
+    function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 3) {
+      const chars = Array.from(text);
+      let line = '';
+      const lines = [];
+
+      for (let i = 0; i < chars.length; i++) {
+        const testLine = line + chars[i];
+        const metrics = ctx.measureText(testLine);
+        if (metrics.width > maxWidth && i > 0) {
+          lines.push(line);
+          line = chars[i];
+          if (lines.length >= maxLines) break;
+        } else {
+          line = testLine;
+        }
+      }
+      if (lines.length < maxLines && line) {
+        lines.push(line);
+      }
+
+      lines.forEach((l, idx) => {
+        ctx.fillText(l, x, y + idx * lineHeight);
+      });
+      return lines.length;
+    }
+
+    // 繪製具有動態運鏡的底圖 (Cover 模式 + Ken Burns / Slide / Pulse)
+    function drawAnimatedProductImage(imgObj, sceneProgress, sceneIndex, alpha = 1) {
+      const W = canvas.width;
+      const H = canvas.height;
+
+      if (!imgObj || !imgObj.imgElement) {
+        return;
+      }
+
+      const img = imgObj.imgElement;
+      const imgRatio = img.width / img.height;
+      const canvasRatio = W / H;
+
+      let drawW, drawH;
+      if (imgRatio > canvasRatio) {
+        drawH = H;
+        drawW = H * imgRatio;
+      } else {
+        drawW = W;
+        drawH = W / imgRatio;
+      }
+
+      // 依據運鏡模式計算縮放與位移
+      let scale = 1.05;
+      let offsetX = 0;
+      let offsetY = 0;
+
+      if (state.motion === 'kenburns') {
+        const zoomIn = sceneIndex % 2 === 0;
+        scale = zoomIn ? 1.02 + sceneProgress * 0.13 : 1.15 - sceneProgress * 0.13;
+        const dir = sceneIndex % 2 === 0 ? 1 : -1;
+        offsetX = dir * (sceneProgress - 0.5) * W * 0.05;
+        offsetY = (sceneProgress - 0.5) * H * 0.03;
+      } else if (state.motion === 'slide') {
+        scale = 1.12;
+        const dir = sceneIndex % 2 === 0 ? -1 : 1;
+        offsetX = dir * easeInOutSine(sceneProgress) * W * 0.08;
+      } else if (state.motion === 'pulse') {
+        const beat = Math.sin(sceneProgress * Math.PI * 4);
+        scale = 1.06 + Math.abs(beat) * 0.05;
+      }
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(W / 2 + offsetX, H / 2 + offsetY);
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+    }
+
+    // 渲染指定時間點的完整畫面
+    function renderFrame(timeSec) {
+      const W = canvas.width;
+      const H = canvas.height;
+      const theme = THEMES[state.theme];
+      const total = state.totalDuration;
+      const t = Math.max(0, Math.min(timeSec, total));
+
+      // 1. 背景底色漸層
+      const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+      bgGrad.addColorStop(0, theme.bgGradient[0]);
+      bgGrad.addColorStop(0.5, theme.bgGradient[1]);
+      bgGrad.addColorStop(1, theme.bgGradient[2]);
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // 2. 計算目前處於哪一個場景階段
+      // 階段 A: 開場主視覺 (0 ~ 2.5s)
+      // 階段 B: 特色賣點輪播 (2.5s ~ total - 2.5s)
+      // 階段 C: 片尾行動呼籲 CTA (total - 2.5s ~ total)
+      const introEnd = 2.5;
+      const outroStart = total - 2.5;
+      const features = state.features.length > 0 ? state.features : ['極致工藝設計，細節無可挑剔'];
+      const featureDuration = (outroStart - introEnd) / features.length;
+
+      let activeImageIdx = 0;
+      let sceneProgress = 0;
+      let sceneLabel = '';
+
+      if (t < introEnd) {
+        activeImageIdx = 0;
+        sceneProgress = t / introEnd;
+        sceneLabel = '開場主視覺';
+      } else if (t < outroStart) {
+        const fIdx = Math.min(features.length - 1, Math.floor((t - introEnd) / featureDuration));
+        activeImageIdx = fIdx + 1;
+        sceneProgress = ((t - introEnd) % featureDuration) / featureDuration;
+        sceneLabel = `賣點字卡 ${fIdx + 1}/${features.length}`;
+      } else {
+        activeImageIdx = state.images.length > 0 ? state.images.length - 1 : 0;
+        sceneProgress = (t - outroStart) / 2.5;
+        sceneLabel = '片尾行動呼籲';
+      }
+
+      if (!state.isExporting) {
+        sceneIndicator.textContent = sceneLabel;
+      }
+
+      // 3. 繪製商品照片 (若有上傳圖片)
+      if (state.images.length > 0) {
+        const imgObj = state.images[activeImageIdx % state.images.length];
+        drawAnimatedProductImage(imgObj, sceneProgress, activeImageIdx, 1);
+
+        // 為了讓文字清晰可讀，疊加質感暗角漸層遮罩
+        const overlayGrad = ctx.createLinearGradient(0, 0, 0, H);
+        overlayGrad.addColorStop(0, 'rgba(0,0,0,0.35)');
+        overlayGrad.addColorStop(0.45, theme.overlayGradient[0]);
+        overlayGrad.addColorStop(0.75, 'rgba(0,0,0,0.55)');
+        overlayGrad.addColorStop(1, theme.overlayGradient[1]);
+        ctx.fillStyle = overlayGrad;
+        ctx.fillRect(0, 0, W, H);
+      } else {
+        // 尚未上傳照片時的優雅幾何裝飾背景
+        ctx.save();
+        ctx.strokeStyle = theme.accent;
+        ctx.globalAlpha = 0.15;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(W / 2, H * 0.42, Math.min(W, H) * 0.28, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 4. 頂部品牌/優惠標籤膠囊 (全片常駐)
+      const pad = Math.round(W * 0.06);
+      if (state.promoTag) {
+        ctx.save();
+        const badgeFontSize = Math.round(Math.min(W, H) * 0.032);
+        ctx.font = `700 ${badgeFontSize}px "Noto Sans TC", sans-serif`;
+        const textMetrics = ctx.measureText(state.promoTag);
+        const badgeW = textMetrics.width + badgeFontSize * 1.6;
+        const badgeH = badgeFontSize * 2.1;
+
+        ctx.fillStyle = theme.badgeBg;
+        drawRoundRect(ctx, pad, pad, badgeW, badgeH, badgeH / 2);
+        ctx.fill();
+
+        ctx.fillStyle = theme.badgeText;
+        ctx.textBaseline = 'middle';
+        ctx.fillText(state.promoTag, pad + badgeFontSize * 0.8, pad + badgeH / 2 + 1);
+        ctx.restore();
+      }
+
+      // 5. 依據不同場景繪製動態字卡 (Kinetic Typography)
+      ctx.save();
+      if (t < introEnd) {
+        // --- 開場畫面：商品名稱 + 副標題 ---
+        const anim = easeOutCubic(Math.min(1, sceneProgress * 2.2));
+        const slideUp = (1 - anim) * 45;
+        ctx.globalAlpha = anim;
+
+        const titleSize = Math.round(Math.min(W, H) * 0.068);
+        const subSize = Math.round(Math.min(W, H) * 0.036);
+        const boxW = W - pad * 2;
+        const baseY = H * 0.72 + slideUp;
+
+        // 裝飾強調線
+        ctx.fillStyle = theme.accent;
+        drawRoundRect(ctx, pad, baseY - titleSize * 1.1, titleSize * 1.4, 6, 3);
+        ctx.fill();
+
+        // 商品主標題
+        ctx.fillStyle = theme.textPrimary;
+        ctx.font = `900 ${titleSize}px "Noto Sans TC", sans-serif`;
+        ctx.textBaseline = 'top';
+        const usedLines = drawWrappedText(ctx, state.productName, pad, baseY - titleSize * 0.7, boxW, titleSize * 1.25, 2);
+
+        // 副標題
+        ctx.fillStyle = theme.accentSecondary;
+        ctx.font = `500 ${subSize}px "Noto Sans TC", sans-serif`;
+        drawWrappedText(
+          ctx,
+          state.productSubtitle,
+          pad,
+          baseY - titleSize * 0.7 + usedLines * titleSize * 1.28 + 12,
+          boxW,
+          subSize * 1.35,
+          2
+        );
+      } else if (t < outroStart) {
+        // --- 中段：特色賣點字卡 ---
+        const fIdx = Math.min(features.length - 1, Math.floor((t - introEnd) / featureDuration));
+        const localProgress = ((t - introEnd) % featureDuration) / featureDuration;
+        const enterAnim = easeOutCubic(Math.min(1, localProgress * 3.5));
+        const exitAnim = localProgress > 0.85 ? 1 - (localProgress - 0.85) / 0.15 : 1;
+        const alpha = enterAnim * exitAnim;
+        const slideX = (1 - enterAnim) * -40;
+
+        ctx.globalAlpha = Math.max(0, alpha);
+
+        const cardW = W - pad * 2;
+        const cardH = Math.round(Math.min(W, H) * 0.21);
+        const cardX = pad + slideX;
+        const cardY = H - pad - cardH - 24;
+
+        // 玻璃擬態特色卡片底框
+        ctx.fillStyle = theme.cardBg;
+        drawRoundRect(ctx, cardX, cardY, cardW, cardH, 24);
+        ctx.fill();
+
+        ctx.strokeStyle = theme.cardBorder;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // 亮點編號標籤 (FEATURE 01)
+        const tagSize = Math.round(Math.min(W, H) * 0.026);
+        ctx.fillStyle = theme.accent;
+        ctx.font = `800 ${tagSize}px "Noto Sans TC", sans-serif`;
+        ctx.textBaseline = 'top';
+        ctx.fillText(`HIGHLIGHT 0${fIdx + 1}`, cardX + 28, cardY + 24);
+
+        // 特色文案內容
+        const featSize = Math.round(Math.min(W, H) * 0.046);
+        ctx.fillStyle = theme.textPrimary;
+        ctx.font = `700 ${featSize}px "Noto Sans TC", sans-serif`;
+        drawWrappedText(
+          ctx,
+          features[fIdx],
+          cardX + 28,
+          cardY + 24 + tagSize * 1.6,
+          cardW - 56,
+          featSize * 1.3,
+          2
+        );
+      } else {
+        // --- 片尾：品牌總結 + 行動呼籲 CTA 按鈕 ---
+        const anim = easeOutCubic(Math.min(1, sceneProgress * 2.5));
+        ctx.globalAlpha = anim;
+
+        // 半透明深色聚焦遮罩
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+        ctx.fillRect(0, 0, W, H);
+
+        const titleSize = Math.round(Math.min(W, H) * 0.062);
+        const btnFontSize = Math.round(Math.min(W, H) * 0.042);
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // 商品名稱置中
+        ctx.fillStyle = theme.textPrimary;
+        ctx.font = `900 ${titleSize}px "Noto Sans TC", sans-serif`;
+        ctx.fillText(state.productName, W / 2, H * 0.44);
+
+        // 呼吸燈效果 CTA 按鈕
+        const pulseScale = 1 + Math.sin(sceneProgress * Math.PI * 4) * 0.03;
+        ctx.save();
+        ctx.translate(W / 2, H * 0.56);
+        ctx.scale(pulseScale, pulseScale);
+
+        ctx.font = `800 ${btnFontSize}px "Noto Sans TC", sans-serif`;
+        const btnTextW = ctx.measureText(state.ctaText).width;
+        const btnW = Math.min(W - pad * 2, btnTextW + btnFontSize * 2.4);
+        const btnH = btnFontSize * 2.3;
+
+        ctx.fillStyle = theme.accent;
+        drawRoundRect(ctx, -btnW / 2, -btnH / 2, btnW, btnH, btnH / 2);
+        ctx.fill();
+
+        ctx.fillStyle = theme.badgeText;
+        ctx.fillText(state.ctaText, 0, 2);
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // 6. 底部細緻進度條
+      const progressRatio = total > 0 ? t / total : 0;
+      ctx.fillStyle = 'rgba(255,255,255,0.2)';
+      ctx.fillRect(0, H - 8, W, 8);
+      ctx.fillStyle = theme.accent;
+      ctx.fillRect(0, H - 8, W * progressRatio, 8);
+    }
+
+    /**
+     * ============================================================================
+     * 預覽播放迴圈與時間軸控制
+     * ============================================================================
+     */
+    function updatePlaybackUI() {
+      currentTimeText.textContent = `${state.currentTime.toFixed(1)}s`;
+      const sliderVal = Math.round((state.currentTime / state.totalDuration) * 1000);
+      timelineSlider.value = sliderVal;
+
+      if (state.isPlaying) {
+        iconPlay.classList.add('hidden');
+        iconPause.classList.remove('hidden');
+        playPauseLabel.textContent = '暫停預覽';
+      } else {
+        iconPlay.classList.remove('hidden');
+        iconPause.classList.add('hidden');
+        playPauseLabel.textContent = '播放預覽';
+      }
+    }
+
+    function animationLoop(timestamp) {
+      if (!state.isPlaying || state.isExporting) return;
+
+      if (!state.lastFrameTimestamp) {
+        state.lastFrameTimestamp = timestamp;
+      }
+      const deltaSec = (timestamp - state.lastFrameTimestamp) / 1000;
+      state.lastFrameTimestamp = timestamp;
+
+      state.currentTime += deltaSec;
+      if (state.currentTime >= state.totalDuration) {
+        state.currentTime = 0; // 循環播放預覽
+      }
+
+      renderFrame(state.currentTime);
+      updatePlaybackUI();
+      requestAnimationFrame(animationLoop);
+    }
+
+    function startPreviewPlayback() {
+      if (state.isExporting) return;
+      if (state.currentTime >= state.totalDuration) {
+        state.currentTime = 0;
+      }
+      state.isPlaying = true;
+      state.lastFrameTimestamp = 0;
+      musicEngine.start(state.music);
+      updatePlaybackUI();
+      requestAnimationFrame(animationLoop);
+    }
+
+    function stopPreviewPlayback() {
+      state.isPlaying = false;
+      state.lastFrameTimestamp = 0;
+      musicEngine.stop();
+      updatePlaybackUI();
+    }
+
+    btnPlayPause.addEventListener('click', () => {
+      if (state.isPlaying) {
+        stopPreviewPlayback();
+      } else {
+        startPreviewPlayback();
+      }
+    });
+
+    btnReplay.addEventListener('click', () => {
+      state.currentTime = 0;
+      renderFrame(0);
+      updatePlaybackUI();
+      if (!state.isPlaying) {
+        startPreviewPlayback();
+      }
+    });
+
+    timelineSlider.addEventListener('input', () => {
+      if (state.isPlaying) {
+        stopPreviewPlayback();
+      }
+      const ratio = parseInt(timelineSlider.value, 10) / 1000;
+      state.currentTime = ratio * state.totalDuration;
+      renderFrame(state.currentTime);
+      updatePlaybackUI();
+    });
+
+    /**
+     * ============================================================================
+     * 真實影片錄製與匯出下載 (Canvas Stream + Web Audio + MediaRecorder)
+     * ============================================================================
+     */
+    async function exportAndDownloadVideo() {
+      if (state.isExporting) return;
+
+      if (typeof MediaRecorder === 'undefined') {
+        showToast('您的瀏覽器不支援即時影片錄製功能，建議使用最新版 Chrome 或 Edge', 'error');
+        return;
+      }
+
+      stopPreviewPlayback();
+      syncFormToState();
+
+      state.isExporting = true;
+      btnExportVideo.disabled = true;
+      exportOverlay.classList.remove('hidden');
+      exportProgressBar.style.width = '0%';
+      exportProgressText.textContent = '0%';
+
+      try {
+        const fps = 30;
+        const canvasStream = canvas.captureStream(fps);
+
+        // 若有選擇背景音樂，將 Web Audio 音訊軌混入影片串流
+        if (state.music !== 'none') {
+          musicEngine.start(state.music);
+          const audioStream = musicEngine.getAudioStream();
+          if (audioStream) {
+            audioStream.getAudioTracks().forEach((track) => {
+              canvasStream.addTrack(track);
+            });
+          }
+        }
+
+        // 自動偵測瀏覽器支援的最佳影片編碼格式
+        const mimeTypes = [
+          'video/webm;codecs=vp9,opus',
+          'video/webm;codecs=vp8,opus',
+          'video/webm',
+          'video/mp4',
+        ];
+        const selectedMime = mimeTypes.find((type) => MediaRecorder.isTypeSupported(type)) || '';
+
+        const recorderOptions = selectedMime
+          ? { mimeType: selectedMime, videoBitsPerSecond: 5000000 }
+          : { videoBitsPerSecond: 5000000 };
+
+        const mediaRecorder = new MediaRecorder(canvasStream, recorderOptions);
+        const chunks = [];
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) {
+            chunks.push(e.data);
+          }
+        };
+
+        const recordingComplete = new Promise((resolve) => {
+          mediaRecorder.onstop = () => resolve();
+        });
+
+        // 開始錄製並逐幀渲染
+        mediaRecorder.start(100);
+        const startTime = performance.now();
+        const durationMs = state.totalDuration * 1000;
+
+        await new Promise((resolve) => {
+          function recordStep(now) {
+            const elapsedMs = now - startTime;
+            const currentSec = Math.min(state.totalDuration, elapsedMs / 1000);
+
+            renderFrame(currentSec);
+
+            const pct = Math.min(100, Math.round((elapsedMs / durationMs) * 100));
+            exportProgressBar.style.width = `${pct}%`;
+            exportProgressText.textContent = `${pct}%`;
+
+            if (elapsedMs < durationMs) {
+              requestAnimationFrame(recordStep);
+            } else {
+              // 多留 150ms 確保最後一幀完整寫入
+              setTimeout(() => {
+                mediaRecorder.stop();
+                resolve();
+              }, 150);
+            }
+          }
+          requestAnimationFrame(recordStep);
+        });
+
+        await recordingComplete;
+        musicEngine.stop();
+
+        const isMp4 = selectedMime.includes('mp4');
+        const ext = isMp4 ? 'mp4' : 'webm';
+        const blob = new Blob(chunks, { type: selectedMime || 'video/webm' });
+        const downloadUrl = URL.createObjectURL(blob);
+
+        const safeFileName = (state.productName || '商品推廣影片').replace(/[\\/:*?"<>|]/g, '_');
+        const a = document.createElement('a');
+        a.href = downloadUrl;
+        a.download = `${safeFileName}_${state.aspectRatio.replace(':', 'x')}.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+
+        setTimeout(() => URL.revokeObjectURL(downloadUrl), 10000);
+        showToast(`🎉 影片生成成功！已自動下載「${safeFileName}.${ext}」`, 'success');
+      } catch (err) {
+        console.error(err);
+        musicEngine.stop();
+        showToast('影片匯出過程中發生錯誤，請重試一次', 'error');
+      } finally {
+        state.isExporting = false;
+        btnExportVideo.disabled = false;
+        exportOverlay.classList.add('hidden');
+        state.currentTime = 0;
+        renderFrame(0);
+        updatePlaybackUI();
+      }
+    }
+
+    btnExportVideo.addEventListener('click', exportAndDownloadVideo);
+    btnLoadDemo.addEventListener('click', () => {
+      stopPreviewPlayback();
+      loadDemoProduct(false);
+    });
+
+    /**
+     * ============================================================================
+     * 初始化啟動
+     * ============================================================================
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      // 預設載入一組範例商品，讓使用者一進網站就能看到完整效果並立即測試
+      loadDemoProduct(true);
+    });
+  </script>
+</body>
+</html>
